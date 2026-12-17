@@ -1,12 +1,16 @@
-# Online Retail II: from a messy workbook to a checked model
+# Two years of invoice lines, and what had to go
 
-A personal project on public data. Nothing here comes from an employer, and no employer is named.
+Personal project on public data. Nothing from an employer, no employer named.
 
-**The question.** A retailer hands over two years of invoice lines as one Excel workbook. What is wrong with it, what has to be thrown out before anyone reports on revenue, and how do you prove afterwards that nothing was lost on the way?
+A retailer hands over one Excel workbook and asks what revenue was. Before you can answer that, you have to decide what in the workbook is not revenue. That decision is the project. I wanted a cleaning step where every row that disappears can say why it went, and where I can prove afterwards that nothing slipped out quietly.
 
-**The data.** UCI Machine Learning Repository, *Online Retail II*: every invoice line of a UK online giftware retailer, 1 December 2009 to 9 December 2011, two sheets, 1,067,371 rows. Public download: <https://archive.ics.uci.edu/dataset/502/online+retail+ii>.
+The data is UCI's Online Retail II (<https://archive.ics.uci.edu/dataset/502/online+retail+ii>): every invoice line of a UK online giftware retailer from 1 December 2009 to 9 December 2011, two sheets, 1,067,371 rows.
 
-**The method.** `src/clean.py` reads both sheets, applies one rule at a time, and writes four things: a SQLite star schema, a file of every rejected row with its reason, a rule summary, and a generated data-quality report. A rule is only allowed to remove a row if it names why. Rows that are not sales but are still real - cancellations, returns - are not deleted, they are moved to their own table.
+## How it went, in order
+
+First I looked at the workbook without touching it. `src/00_inspect.py` reads both sheets, counts what is there, and prints the values that made me nervous: negative quantities, zero prices, stock codes that look like postage rather than products. That pass is the reason the rules below exist in the shape they do.
+
+Then `src/clean.py` applies one rule at a time. A rule is only allowed to drop a row if it can name the reason. Rows that are real but are not sales, cancellations and returns, are not deleted. They move to their own table so they can still be counted.
 
 | rule | what it catches |
 |---|---|
@@ -18,19 +22,24 @@ A personal project on public data. Nothing here comes from an employer, and no e
 | R5 | stock codes that are not products: postage, discounts, samples, manual entries |
 | R6 | invoices starting with `C`: cancellations, kept in `fact_cancellation` |
 
-Then ten checks run against the finished model, including a reconciliation that every raw row is accounted for exactly once.
+Ten checks then run against the finished model, including a reconciliation that every raw row is accounted for exactly once.
 
-**The result, in numbers.**
+## The rule I got wrong first
 
-- **1,067,371 raw rows.** 1,003,411 sales lines survive (94.01%), 17,915 cancellations go to their own table, 46,045 rows are rejected with a named reason.
-- The biggest single problem is not the obvious one: **22,206 rows are the same invoice line twice with a slightly different description** (2.08% of the file), against 12,133 exact duplicates. Together that is **3.2% of the workbook** that would have inflated revenue if it had been loaded as-is.
-- Zero or negative prices account for **6,019 rows**, and **5,687 rows** are not products at all - postage, samples, bank charges, manual codes.
-- The clean model holds **19,645,051** in revenue over **4,730 products** and **5,853 customers**, of which **22.6% of lines have no customer id at all** and sit in a guest bucket.
-- All ten checks pass, including the reconciliation of 1,067,371 rows in to 1,067,371 rows out.
+I started with a plain duplicate rule and it removed 12,133 rows. That felt low for a file this size, so I went looking at what was still in there. 22,206 rows were the same invoice line twice with a slightly different free-text description, which no exact-match rule will ever catch. That became R1b. Together the two account for 3.2% of the workbook, which is the size of the revenue error someone would have carried into a report by loading it as-is.
 
-**What the data does not prove.** The rules are judgement calls. A zero price could be an entry error rather than an adjustment; a negative quantity without a `C` invoice could be a return keyed wrongly. The guest bucket is not a customer - it mixes one-off buyers with trade accounts that were never recorded, so any "average revenue per customer" built on this model is wrong by construction. Revenue is quantity times price with no discount logic, because the file has none. Nothing here is a claim about the retailer's profitability, and the two sheets overlap in time in December 2010, which the model keeps as separate source sheets rather than merging silently.
+## Numbers
 
-**How to run it.**
+- 1,067,371 raw rows. 1,003,411 sales lines survive (94.01%), 17,915 cancellations go to their own table, 46,045 rows are rejected with a named reason.
+- 6,019 rows have a zero or negative price. 5,687 rows are not products at all.
+- The clean model holds 19,645,051 in revenue across 4,730 products and 5,853 customers. 22.6% of lines have no customer id and sit in a guest bucket.
+- All ten checks pass, including 1,067,371 rows in against 1,067,371 rows out.
+
+## Where I could be wrong
+
+The rules are judgement calls. A zero price might be a keying error rather than an adjustment, and a negative quantity on an invoice with no `C` might be a return someone typed the wrong way. The guest bucket is not a customer: it mixes one-off buyers with trade accounts nobody recorded, so any average revenue per customer built on this model is wrong by construction. Revenue is quantity times price with no discount logic, because the file has none. The two sheets overlap in December 2010 and I kept them as separate source sheets rather than merging them silently. And nothing here is a claim about the retailer's profitability.
+
+## Running it
 
 ```bash
 pip install -r requirements.txt
@@ -38,11 +47,7 @@ python src/clean.py        # writes output/retail.db, output/DATA_QUALITY.md, ou
 python src/checks.py       # re-runs the checks against the built database
 ```
 
-The first run converts the 45 MB workbook to cached CSVs (a couple of minutes); later runs start from the cache. `data/` and `output/retail.db` are ignored by git. `output/DATA_QUALITY.md` is committed, so the report can be read without running anything.
-
-**Files.** `src/clean.py` the pipeline, `src/checks.py` the checks run against the database, `src/00_inspect.py` the first look at the raw workbook, `output/DATA_QUALITY.md` the generated report.
-
-**Schema.**
+The first run converts the 45 MB workbook to cached CSVs and takes a couple of minutes. Later runs start from that cache. `data/` and `output/retail.db` are gitignored, and `output/DATA_QUALITY.md` is committed so the report can be read without running anything.
 
 ```
 dim_date(date_key, date, year, quarter, month, day, weekday, is_weekend)
@@ -52,3 +57,9 @@ fact_sales_line(invoice_id, stock_code, customer_key, date_key, quantity, unit_p
 fact_cancellation(invoice_id, stock_code, customer_key, date_key, quantity, unit_price, line_amount, country)
 dq_rule_summary(reason, rows)
 ```
+
+## Still to do
+
+The guest bucket should be split by country, because a guest in Germany and a guest in the UK are two different problems and I am currently treating them as one. And I have no rule yet for the negative prices on the 2011 sheet that are not cancellations, so they sit in the model as they arrived.
+
+`src/clean.py` the pipeline, `src/checks.py` the checks, `src/00_inspect.py` the first look, `output/DATA_QUALITY.md` the generated report.
