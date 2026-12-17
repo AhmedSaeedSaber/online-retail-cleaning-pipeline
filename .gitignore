@@ -1,0 +1,6 @@
+data/*.zip
+data/*.xlsx
+data/*.csv.gz
+output/retail.db
+__pycache__/
+.venv/
