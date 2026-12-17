@@ -52,3 +52,5 @@ fact_sales_line(invoice_id, stock_code, customer_key, date_key, quantity, unit_p
 fact_cancellation(invoice_id, stock_code, customer_key, date_key, quantity, unit_price, line_amount, country)
 dq_rule_summary(reason, rows)
 ```
+
+**Arabic walkthrough:** [`EXPLAINER.ar.md`](EXPLAINER.ar.md) - the same project explained in Arabic, with the three questions an interviewer asks (what was the question, what I did, what I would do differently) and my answers to each.
