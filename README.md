@@ -40,7 +40,7 @@ python src/checks.py       # re-runs the checks against the built database
 
 The first run converts the 45 MB workbook to cached CSVs (a couple of minutes); later runs start from the cache. `data/` and `output/retail.db` are ignored by git. `output/DATA_QUALITY.md` is committed, so the report can be read without running anything.
 
-**Files.** `src/clean.py` the pipeline, `src/checks.py` the checks run against the database, `src/00_inspect.py` the first look at the raw workbook, `output/DATA_QUALITY.md` the generated report, `EXPLAINER.ar.md` a short Arabic walkthrough for talking about this in an interview.
+**Files.** `src/clean.py` the pipeline, `src/checks.py` the checks run against the database, `src/00_inspect.py` the first look at the raw workbook, `output/DATA_QUALITY.md` the generated report.
 
 **Schema.**
 
@@ -52,5 +52,3 @@ fact_sales_line(invoice_id, stock_code, customer_key, date_key, quantity, unit_p
 fact_cancellation(invoice_id, stock_code, customer_key, date_key, quantity, unit_price, line_amount, country)
 dq_rule_summary(reason, rows)
 ```
-
-**Arabic walkthrough:** [`EXPLAINER.ar.md`](EXPLAINER.ar.md) - the same project explained in Arabic, with the three questions an interviewer asks (what was the question, what I did, what I would do differently) and my answers to each.
